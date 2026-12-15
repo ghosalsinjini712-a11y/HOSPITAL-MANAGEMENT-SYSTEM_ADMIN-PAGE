@@ -132,38 +132,40 @@ const defaultDepartments=[
  {id:6,name:'General Medicine',icon:'🩺',doctors:[{id:61,name:'Dr. Amit Ghosh',qualification:'MBBS, MD (General Medicine)',speciality:'General Physician'},{id:62,name:'Dr. Neha Kapoor',qualification:'MBBS, MD',speciality:'Internal Medicine'},{id:63,name:'Dr. Suman Das',qualification:'MBBS, MD (Medicine)',speciality:'Consultant Physician'},{id:64,name:'Dr. Rakesh Nair',qualification:'MBBS, DNB',speciality:'Family Medicine'},{id:65,name:'Dr. Shreya Sen',qualification:'MBBS, MD',speciality:'General Medicine Specialist'}]}
 ];
 const initial={departments:defaultDepartments,medicines:[{id:1,name:'Paracetamol',qty:120},{id:2,name:'Antacid',qty:75},{id:3,name:'Antibiotic tablets',qty:60},{id:4,name:'ORS',qty:90},{id:5,name:'Antiseptic solution',qty:25}],rooms:[{id:1,name:'Room 201 – General',beds:20},{id:2,name:'Room 204 – Semi-Private',beds:15},{id:3,name:'Room 301 – Private',beds:7}],services:[{id:1,name:'Emergency service',detail:'24 × 7'},{id:2,name:'Ambulance',detail:'2 vehicles available'},{id:3,name:'Pathology laboratory',detail:'Daily 7 AM – 8 PM'},{id:4,name:'Radiology & X-ray',detail:'Available'},{id:5,name:'Blood bank',detail:'On-call service'}],reports:[],bookings:[]};
-function loadData(){try{let x=JSON.parse(localStorage.getItem('arogyaProjectData'));if(x)return {...JSON.parse(JSON.stringify(initial)),...x}}catch(e){}return JSON.parse(JSON.stringify(initial))}
-let data=loadData();data.departments.forEach(d=>d.doctors.forEach(doc=>{if(!doc.qualification)doc.qualification='MBBS';}));
-if(!localStorage.getItem('arogyaDoctorDirectoryV2')){data.departments.forEach(d=>{const base=defaultDepartments.find(x=>x.id===d.id);if(base&&d.doctors.length<5){base.doctors.forEach(doc=>{if(d.doctors.length<5&&!d.doctors.some(x=>x.id===doc.id))d.doctors.push({...doc})})}});localStorage.setItem('arogyaDoctorDirectoryV2','yes');}
-const STORAGE_KEY='arogyaProjectData',AUTH_KEY='arogyaAdminCredential',SESSION_KEY='arogyaAdminSession';
-function persist(){localStorage.setItem(STORAGE_KEY,JSON.stringify(data));renderAll()}
+let data=JSON.parse(JSON.stringify(initial));
+data.departments.forEach(d=>d.doctors.forEach(doc=>{if(!doc.qualification)doc.qualification='MBBS';}));
+const SESSION_KEY='arogyaAdminSession';
+let saveQueue=Promise.resolve();
+async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});let result={};try{result=await response.json()}catch(e){}if(!response.ok)throw new Error(result.error||'Server request failed ('+response.status+')');return result}
+async function persist(){renderAll();saveQueue=saveQueue.then(()=>api('/api/data',{method:'PUT',body:JSON.stringify({data:{...data,bookings:undefined}})})).catch(e=>{console.error(e);alert('ডেটা সার্ভারে সেভ হয়নি। ইন্টারনেট/সার্ভার পরীক্ষা করে আবার চেষ্টা করুন।')});return saveQueue}
+async function loadPublicData(){try{const r=await api('/api/public');if(r.data){data.departments=r.data.departments||data.departments;data.services=r.data.services||data.services;renderAll()}}catch(e){console.error('Public data load failed',e)}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function todayKey(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function dateLabel(key){if(!key)return '';const d=new Date(key+'T00:00:00');return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
-function seedBookings(){if(data.bookings.length)return;const names=['Aarav Das','Moumita Roy','Sayan Ghosh','Priya Sen','Ritwik Dey','Ananya Paul','Rahul Bose','Ishita Dutta','Arka Saha','Sneha Mitra','Kunal Roy','Riya Mukherjee'];const depts=data.departments;for(let i=0;i<12;i++){const dep=depts[i%depts.length],doctor=dep.doctors[i%Math.max(dep.doctors.length,1)];const d=new Date();d.setDate(d.getDate()+Math.floor(i/3));data.bookings.push({id:Date.now()+i,ref:'AROGYA-SAMPLE-'+String(i+1).padStart(3,'0'),date:todayKey(d),patient:names[i],doctor:doctor?doctor.name:'Doctor to be assigned',department:dep.name,time:['09:00 AM','10:30 AM','12:00 PM','03:00 PM'][i%4],rooms:[['201'],['204'],['301']][i%3],phone:'90000000'+String(i).padStart(2,'0'),sample:true})}localStorage.setItem(STORAGE_KEY,JSON.stringify(data))}
-seedBookings();
+
 let currentPage='publicHome',selectedRooms=[];
 function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');currentPage=id;$('hero').style.display=id==='publicHome'?'flex':'none';window.scrollTo({top:0,behavior:'smooth'});if(id==='publicHome')renderPublic();if(id==='bookingListPage')renderPublicBookings();if(id==='adminPage')renderAdminStats()}
 function goHome(){showPage('publicHome')}
-const FIXED_ADMIN_EMAIL='jini@gmail.com';
-const FIXED_ADMIN_PASSWORD='jini.js';
 function adminEntry(){
- if(sessionStorage.getItem(SESSION_KEY)==='yes'){showPage('adminPage');return}
- showPage('adminLoginPage');$('loginMessage').textContent='';$('adminLoginForm').reset();
- $('firstSetupNotice').classList.add('hidden');$('loginTitle').textContent='Admin Login';
- $('loginIntro').textContent='Enter the authorized administrator credentials.';
- $('loginSubmit').textContent='Login';
+  showPage('adminLoginPage');$('loginMessage').textContent='';$('adminLoginForm').reset();
+  $('firstSetupNotice').classList.add('hidden');$('loginTitle').textContent='Admin Login';
+  $('loginIntro').textContent='Enter the authorized administrator credentials.';
+  $('loginSubmit').textContent='Login';
 }
-$('adminLoginForm').addEventListener('submit',e=>{
- e.preventDefault();
- const email=$('adminEmail').value.trim().toLowerCase(),pass=$('adminPassword').value;
- if(email===FIXED_ADMIN_EMAIL&&pass===FIXED_ADMIN_PASSWORD){
-  sessionStorage.setItem(SESSION_KEY,'yes');$('adminIdentity').textContent=FIXED_ADMIN_EMAIL;
-  showPage('adminPage');renderAll();
- }else $('loginMessage').textContent='Incorrect admin email or password.';
+$('adminLoginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=$('adminEmail').value.trim().toLowerCase(),pass=$('adminPassword').value;
+  $('loginSubmit').disabled=true;$('loginMessage').textContent='Signing in…';
+  try{
+    await api('/api/login',{method:'POST',body:JSON.stringify({email,password:pass})});
+    sessionStorage.setItem(SESSION_KEY,'yes');$('adminIdentity').textContent=email;
+    const result=await api('/api/data');
+    if(result.data){data={...data,...result.data,bookings:result.data.bookings||[]};}
+    showPage('adminPage');renderAll();
+  }catch(err){$('loginMessage').textContent=err.message==='Invalid credentials'?'Incorrect admin email or password.':'Login failed. Check server settings and try again.';}
+  finally{$('loginSubmit').disabled=false;}
 });
-
-function logoutAdmin(){sessionStorage.removeItem(SESSION_KEY);adminEntry()}
+async function logoutAdmin(){sessionStorage.removeItem(SESSION_KEY);try{await api('/api/logout',{method:'POST',body:'{}'})}catch(e){}adminEntry()}
 function requireAdmin(){if(sessionStorage.getItem(SESSION_KEY)!=='yes'){adminEntry();return false}return true}
 function adminSection(name){if(!requireAdmin())return;let area=$('adminModuleArea');area.innerHTML='';const wrap=document.createElement('section');wrap.className='panel';wrap.id='module-'+name;area.appendChild(wrap);
 if(name==='departments'){wrap.innerHTML=`<div class="section-head" style="margin-top:0"><div><h3>Manage Hospital Departments</h3><p>Add, edit or remove departments and doctors.</p></div><button class="primary" onclick="openDeptEdit()">＋ Add Department</button></div><div class="dept-grid" id="departmentGrid"></div>`;renderDepartments()}
@@ -191,7 +193,7 @@ $('bookDate').addEventListener('change',()=>{const d=$('bookDate').value;$('book
 function renderRoomChoices(){const rooms=[{no:'201',floor:'2nd Floor',type:'General',charge:1500},{no:'204',floor:'2nd Floor',type:'Semi-Private',charge:2000},{no:'301',floor:'3rd Floor',type:'Private',charge:2500},{no:'305',floor:'3rd Floor',type:'Deluxe',charge:3000},{no:'402',floor:'4th Floor',type:'Premium',charge:4000}];$('roomChoices').innerHTML=rooms.map(r=>`<label class="room-choice"><input type="checkbox" value="${r.no}" onchange="toggleRoom(this)"><span><strong>Room ${r.no} · ${r.type}</strong><small>${r.floor} • ₹${r.charge}/day</small></span></label>`).join('');$('selectedRooms').textContent='Selected Room(s): None'}
 function toggleRoom(box){const max=Number($('roomCount').value);if(box.checked&&selectedRooms.length>=max){box.checked=false;return alert('You can select up to '+max+' room(s).')}if(box.checked)selectedRooms.push(box.value);else selectedRooms=selectedRooms.filter(x=>x!==box.value);$('selectedRooms').textContent='Selected Room(s): '+(selectedRooms.join(', ')||'None')}
 $('roomCount').addEventListener('change',()=>{selectedRooms=[];renderRoomChoices()});
-$('bookingForm').addEventListener('submit',e=>{
+$('bookingForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const name=$('patientName').value;
  const rawPhone=$('patientPhone').value.trim();
@@ -283,9 +285,9 @@ function changeReportGraphDate(value){
 }
 
 function renderAdminBookings(){if(!$('adminBookingRows'))return;$('adminBookingRows').innerHTML=data.bookings.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((b,i)=>`<tr><td>${i+1}</td><td>${dateLabel(b.date)}</td><td>${esc(b.patient)}${b.sample?' <span class="pill">SAMPLE</span>':''}</td><td>${esc(b.doctor)}</td><td>${esc(b.department)}</td><td>${esc((b.rooms||[]).map(x=>'Room '+x).join(', ')||'—')}</td><td>${esc(b.time)}</td><td>${esc(b.ref)}</td><td><button class="danger" onclick="deleteBooking(${b.id})">Delete</button></td></tr>`).join('')||'<tr><td colspan="9">No bookings found.</td></tr>'}
-function deleteBooking(id){if(confirm('Delete this booking record?')){data.bookings=data.bookings.filter(b=>b.id!==id);persist();adminSection('bookings')}}
+async function deleteBooking(id){if(confirm('Delete this booking record?')){try{await api('/api/bookings/'+encodeURIComponent(id),{method:'DELETE'});data.bookings=data.bookings.filter(b=>String(b.id)!==String(id));renderAll();adminSection('bookings')}catch(e){alert('Could not delete booking. Please try again.')}}}
 $('todayLabel').textContent=new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-renderPublic();renderAdminStats();renderRoomChoices();
+renderPublic();renderAdminStats();renderRoomChoices();loadPublicData();
 </script>
 </body>
 </html>
